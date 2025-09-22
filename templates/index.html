@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Meta tags for character set and viewport for responsive design -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Command Terminal</title>
+    <!-- Import advanced terminal CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='terminal.css') }}">
+    <style>
+        /* 
+         * CSS Variables for easy theming and maintenance.
+         * Defines a consistent color palette, fonts, and spacing.
+         */
+        :root {
+            --background-gradient-start: #1e3c72;
+            --background-gradient-end: #2a5298;
+            --primary-text-color: #00ff00;
+            --secondary-text-color: #888;
+            --accent-color: #00ffff;
+            --error-color: #ff6b6b;
+            --loading-color: #ffff00;
+            --command-color: #ffffff;
+            --terminal-bg: rgba(0, 0, 0, 0.9);
+            --header-bg: linear-gradient(90deg, #333, #555);
+            --border-color: #333;
+            --shadow-color: rgba(0, 255, 0, 0.3);
+            --font-family-monospace: 'Courier New', monospace;
+        }
+
+        body {
+            position: relative;
+            min-height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        }
+        
+        /* Matrix background canvas */
+        #matrix-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.15;
+        }
+        
+        main.container, .terminal-container, .sidebar {
+            position: relative;
+            z-index: 1;
+        }
+        
+        /* Visually hidden for accessibility */
+        .visually-hidden {
+            position: absolute !important;
+            height: 1px; width: 1px;
+            overflow: hidden;
+            clip: rect(1px, 1px, 1px, 1px);
+            white-space: nowrap;
+        }
+        
+        /* Light/dark mode toggle (optional) */
+        .theme-toggle {
+            background: none;
+            border: none;
+            color: #00ff00;
+            font-size: 18px;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Matrix rain background -->
+    <canvas id="matrix-bg"></canvas>
+    <!-- Main container for the application -->
+    <main class="container">
+        <!-- Terminal section -->
+        <section class="terminal-container" aria-labelledby="terminal-title">
+            <header class="terminal-header terminal-header-enhanced">
+                <div class="terminal-buttons">
+                    <button class="btn close" aria-label="Close"></button>
+                    <button class="btn minimize" aria-label="Minimize"></button>
+                    <button class="btn maximize" aria-label="Maximize"></button>
+                </div>
+                <h1 id="terminal-title" class="terminal-title neon-glow">
+                   Python Command Terminal
+                </h1>
+                <div style="display: flex; align-items: center;">
+                    <div class="system-info" id="system-info" aria-live="polite">Loading...</div>
+                    <!-- Optional: Dark/Light mode toggle -->
+                    <!-- <button class="theme-toggle" id="theme-toggle" title="Toggle theme">🌓</button> -->
+                </div>
+            </header>
+            
+            <!-- Terminal output area with ARIA live region for screen readers -->
+            <div class="terminal-output" id="terminal-output" role="log" aria-live="polite">
+                <div class="output-line typing-animation">
+                    <span class="output">Welcome to <span class="neon-glow">Python Command Terminal</span>!</span>
+                </div>
+                <div class="output-line">
+                    <span class="output">Type <span class="command-suggestion">'help'</span> for available commands or use natural language!</span>
+                </div>
+                <div class="output-line">
+                    <span class="output">Examples: <span class="command-suggestion">"create folder test"</span>, <span class="command-suggestion">"list files"</span>, <span class="command-suggestion">"show system info"</span></span>
+                </div>
+                <div class="output-line">
+                    <span class="output">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+                </div>
+            </div>
+            
+            <!-- Input area for commands -->
+            <div class="input-container">
+                <label for="command-input" class="visually-hidden">Command Input</label>
+                <span id="current-dir" class="current-dir">~</span>
+                <span class="prompt" aria-hidden="true">$</span>
+                <input type="text" id="command-input" placeholder="Enter command..." autocomplete="off" aria-autocomplete="list" aria-controls="autocomplete-dropdown">
+                <div id="autocomplete-dropdown" class="autocomplete-dropdown" role="listbox"></div>
+                <span id="loading-spinner" class="loading-spinner" style="display:none;" aria-label="Loading"></span>
+            </div>
+        </section>
+        
+        <!-- Sidebar for system monitoring -->
+        <aside class="sidebar" aria-labelledby="sidebar-header">
+            <header class="sidebar-header">
+                <h2 id="sidebar-header">🖥️ System Monitor</h2>
+            </header>
+            
+            <section class="monitoring-section" aria-labelledby="cpu-mem-header">
+                <h3 id="cpu-mem-header">CPU & Memory</h3>
+                <div class="metric">
+                    <span class="metric-name">🔥 CPU Usage:</span>
+                    <span class="metric-value" id="cpu-usage">0%</span>
+                </div>
+                <div class="progress-bar monitoring-active" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-labelledby="cpu-usage">
+                    <div class="progress-fill" id="cpu-progress" style="width: 0%"></div>
+                </div>
+                
+                <div class="metric" style="margin-top: 10px;">
+                    <span class="metric-name">💾 Memory:</span>
+                    <span class="metric-value" id="memory-usage">0%</span>
+                </div>
+                <div class="progress-bar monitoring-active" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-labelledby="memory-usage">
+                    <div class="progress-fill" id="memory-progress" style="width: 0%"></div>
+                </div>
+                
+                <div class="metric" style="margin-top: 10px;">
+                    <span class="metric-name">💿 Disk:</span>
+                    <span class="metric-value" id="disk-usage">0%</span>
+                </div>
+                <div class="progress-bar monitoring-active" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-labelledby="disk-usage">
+                    <div class="progress-fill" id="disk-progress" style="width: 0%"></div>
+                </div>
+            </section>
+            
+            <section class="monitoring-section" aria-labelledby="top-processes-header">
+                <h3 id="top-processes-header">🚀 Top Processes</h3>
+                <div id="top-processes" aria-live="polite">Loading...</div>
+            </section>
+            
+            <section class="help-section" aria-labelledby="quick-commands-header">
+                <h3 id="quick-commands-header">⚡ Quick Commands</h3>
+                <div class="help-command">pwd <span class="command-suggestion">current directory</span></div>
+                <div class="help-command">ls <span class="command-suggestion">list files</span></div>
+                <div class="help-command">cd &lt;dir&gt; <span class="command-suggestion">change directory</span></div>
+                <div class="help-command">mkdir &lt;name&gt; <span class="command-suggestion">create folder</span></div>
+                <div class="help-command">rm &lt;name&gt; <span class="command-suggestion">remove item</span></div>
+                <div class="help-command">monitor <span class="command-suggestion">system info</span></div>
+                <div class="help-command">help <span class="command-suggestion">show all commands</span></div>
+                <div class="help-command">clear <span class="command-suggestion">clear terminal</span></div>
+            </section>
+        </aside>
+    </main>
+
+    <script>
+        // Matrix rain animation
+        const canvas = document.getElementById('matrix-bg');
+        const ctx = canvas.getContext('2d');
+        let matrixCols, matrixDrops, matrixFontSize = 16;
+        
+        function resizeMatrix() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            matrixCols = Math.floor(canvas.width / matrixFontSize);
+            matrixDrops = Array(matrixCols).fill(1);
+        }
+        
+        function drawMatrix() {
+            ctx.fillStyle = "rgba(0,0,0,0.08)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.font = matrixFontSize + "px Courier New";
+            ctx.fillStyle = "#00ff00";
+            
+            for (let i = 0; i < matrixCols; i++) {
+                const text = String.fromCharCode(0x30A0 + Math.random() * 96);
+                ctx.fillText(text, i * matrixFontSize, matrixDrops[i] * matrixFontSize);
+                
+                if (matrixDrops[i] * matrixFontSize > canvas.height && Math.random() > 0.975) {
+                    matrixDrops[i] = 0;
+                }
+                matrixDrops[i]++;
+            }
+        }
+        
+        window.addEventListener('resize', resizeMatrix);
+        resizeMatrix();
+        setInterval(drawMatrix, 50);
+
+        // Terminal logic with enhanced features
+        let commandHistory = [];
+        let historyIndex = -1;
+        let autocompleteIndex = -1;
+        let isExecuting = false;
+
+        const terminalOutput = document.getElementById('terminal-output');
+        const commandInput = document.getElementById('command-input');
+        const currentDirSpan = document.getElementById('current-dir');
+        const systemInfoSpan = document.getElementById('system-info');
+        const autocompleteDropdown = document.getElementById('autocomplete-dropdown');
+        const loadingSpinner = document.getElementById('loading-spinner');
+
+        // Focus on input
+        commandInput.focus();
+        
+        // Load system info
+        loadSystemInfo();
+        
+        // Start monitoring
+        setInterval(updateSystemMonitoring, 3000);
+        updateSystemMonitoring();
+
+        function loadSystemInfo() {
+            fetch('/execute', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: 'pwd' })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.system_info) {
+                    systemInfoSpan.textContent = `${data.system_info.platform} | Python ${data.system_info.python_version}`;
+                }
+                currentDirSpan.textContent = data.current_dir || '~';
+            });
+        }
+
+        function updateSystemMonitoring() {
+            fetch('/monitor')
+            .then(response => response.json())
+            .then(data => {
+                if (typeof data === 'object' && data.cpu_percent !== undefined) {
+                    // Update CPU
+                    document.getElementById('cpu-usage').textContent = `${data.cpu_percent.toFixed(1)}%`;
+                    document.getElementById('cpu-progress').style.width = `${data.cpu_percent}%`;
+                    
+                    // Update Memory
+                    document.getElementById('memory-usage').textContent = `${data.memory.percent.toFixed(1)}%`;
+                    document.getElementById('memory-progress').style.width = `${data.memory.percent}%`;
+                    
+                    // Update Disk
+                    document.getElementById('disk-usage').textContent = `${data.disk.percent.toFixed(1)}%`;
+                    document.getElementById('disk-progress').style.width = `${data.disk.percent}%`;
+                    
+                    // Update top processes
+                    const processesDiv = document.getElementById('top-processes');
+                    if (data.top_processes && data.top_processes.length > 0) {
+                        processesDiv.innerHTML = data.top_processes.slice(0, 5).map(proc => 
+                            `<div style="font-size: 11px; margin-bottom: 3px; color: #00ff00;">
+                                <span style="font-weight:bold;">${proc.name || 'Unknown'}</span>
+                                <span style="color:#ffff00;">CPU: ${(proc.cpu_percent || 0).toFixed(1)}%</span>
+                            </div>`
+                        ).join('');
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching monitoring data:', error);
+            });
+        }
+
+        function executeCommand(command) {
+            if (isExecuting) return;
+            
+            isExecuting = true;
+            loadingSpinner.style.display = 'inline-block';
+            
+            // Add command to output
+            addToOutput(`${currentDirSpan.textContent}$ ${command}`, 'command');
+            
+            // Add loading indicator
+            const loadingLine = addToOutput('Executing...', 'loading');
+            
+            fetch('/execute', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: command })
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Remove loading indicator
+                loadingLine.remove();
+                loadingSpinner.style.display = 'none';
+                
+                if (data.output === 'CLEAR_TERMINAL') {
+                    clearTerminal();
+                } else {
+                    const outputClass = data.output.startsWith('Error:') ? 'error-glitch' : 'output';
+                    
+                    if (typeof data.output === 'object') {
+                        addToOutput(JSON.stringify(data.output, null, 2), outputClass);
+                    } else {
+                        addToOutput(data.output, outputClass);
+                    }
+                }
+                
+                // Update current directory
+                if (data.current_dir) {
+                    currentDirSpan.textContent = data.current_dir;
+                }
+                
+                isExecuting = false;
+            })
+            .catch(error => {
+                loadingLine.remove();
+                loadingSpinner.style.display = 'none';
+                addToOutput(`Error: ${error.message}`, 'error-glitch');
+                isExecuting = false;
+            });
+        }
+
+        function addToOutput(text, className = 'output') {
+            const line = document.createElement('div');
+            line.className = `output-line ${className}`;
+            line.textContent = text;
+            terminalOutput.appendChild(line);
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+            return line;
+        }
+
+        function clearTerminal() {
+            terminalOutput.innerHTML = `
+                <div class="output-line">
+                    <span class="output">Terminal cleared.</span>
+                </div>
+            `;
+        }
+
+        // Event listeners
+        commandInput.addEventListener('keydown', function(event) {
+            if (event.key === 'Enter') {
+                const command = this.value.trim();
+                if (command) {
+                    // Add to history
+                    commandHistory.unshift(command);
+                    if (commandHistory.length > 50) {
+                        commandHistory.pop();
+                    }
+                    historyIndex = -1;
+                    
+                    executeCommand(command);
+                    this.value = '';
+                }
+                hideAutocomplete();
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (historyIndex < commandHistory.length - 1) {
+                    historyIndex++;
+                    this.value = commandHistory[historyIndex];
+                }
+            } else if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                if (historyIndex > 0) {
+                    historyIndex--;
+                    this.value = commandHistory[historyIndex];
+                } else if (historyIndex === 0) {
+                    historyIndex = -1;
+                    this.value = '';
+                }
+            } else if (event.key === 'Tab') {
+                event.preventDefault();
+                handleAutocomplete();
+            } else if (event.key === 'Escape') {
+                hideAutocomplete();
+            }
+        });
+
+        commandInput.addEventListener('input', function() {
+            const query = this.value.trim();
+            if (query.length > 0) {
+                showAutocomplete(query);
+            } else {
+                hideAutocomplete();
+            }
+        });
+
+        function showAutocomplete(query) {
+            fetch(`/autocomplete?q=${encodeURIComponent(query)}`)
+            .then(response => response.json())
+            .then(suggestions => {
+                if (suggestions.length > 0) {
+                    autocompleteDropdown.innerHTML = suggestions.map((suggestion, index) => 
+                        `<div class="autocomplete-item" data-index="${index}" role="option">${suggestion}</div>`
+                    ).join('');
+                    
+                    autocompleteDropdown.style.display = 'block';
+                    autocompleteIndex = -1;
+                    
+                    // Add click listeners
+                    autocompleteDropdown.querySelectorAll('.autocomplete-item').forEach(item => {
+                        item.addEventListener('click', function() {
+                            commandInput.value = this.textContent;
+                            hideAutocomplete();
+                            commandInput.focus();
+                        });
+                    });
+                } else {
+                    hideAutocomplete();
+                }
+            })
+            .catch(() => hideAutocomplete());
+        }
+
+        function hideAutocomplete() {
+            autocompleteDropdown.style.display = 'none';
+            autocompleteIndex = -1;
+        }
+
+        function handleAutocomplete() {
+            const items = autocompleteDropdown.querySelectorAll('.autocomplete-item');
+            if (items.length > 0) {
+                if (autocompleteIndex >= 0) {
+                    commandInput.value = items[autocompleteIndex].textContent;
+                    hideAutocomplete();
+                } else {
+                    autocompleteIndex = 0;
+                    items[0].classList.add('selected');
+                }
+            }
+        }
+
+        // Keep focus on input
+        document.addEventListener('click', function(event) {
+            if (!autocompleteDropdown.contains(event.target)) {
+                commandInput.focus();
+                hideAutocomplete();
+            }
+        });
+
+        // Window click to hide autocomplete
+        window.addEventListener('click', function(event) {
+            if (!event.target.closest('.input-container')) {
+                hideAutocomplete();
+            }
+        });
+
+        // Optional: Dark/Light mode toggle
+        // document.getElementById('theme-toggle').onclick = function() {
+        //     document.body.classList.toggle('light-mode');
+        // };
+    </script>
+</body>
+</html>
